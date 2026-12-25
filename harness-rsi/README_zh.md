@@ -62,11 +62,46 @@ Harness-RSI 不仅限于微调 Prompt，而是覆盖四个层次：
 
 ---
 
-## 快速上手
+## 离线中间件冒烟测试
+
+在运行任何在线工作流或配置模型密钥之前，可以先离线执行定向中间件测试。该测试使用 `_MockLedgerProvider`（`tests/test_middleware.py`），无需 API Key、训练或真实评测。
+
+一次性依赖安装（与 [`.github/workflows/reproducibility.yml`](../.github/workflows/reproducibility.yml) 中冻结的 Python 3.12 环境保持一致）：
 
 ```bash
 cd harness-rsi
-uv sync
+uv sync --frozen --python 3.12
+```
+
+运行定向离线冒烟测试：
+
+```bash
+uv run --frozen --python 3.12 python -m pytest tests/test_middleware.py -k "not trace" -v
+```
+
+说明：`tests/test_middleware.py` 中还包含一条可选的轨迹（trace）测试；缺少未入库的 `.traces.jsonl` 文件时会被跳过，因此不加 `-k` 运行整个文件会显示 2 条通过、1 条跳过。
+
+在完全离线（无网络）环境中首次运行前，请先在有网环境下预热一次 `cl100k_base` 分词器缓存，避免 pytest 收集阶段尝试联网下载：
+
+```bash
+uv run --frozen --python 3.12 python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
+```
+
+如需运行完整 Harness-RSI 测试套件（与 CI 一致）：
+
+```bash
+uv run --frozen --python 3.12 python -m pytest tests -q -rs
+```
+
+与上面的定向 mock 测试不同，完整套件中依赖可选未入库 `.traces.jsonl` 文件的测试在缺少轨迹文件时会被跳过（`-rs` 会打印跳过原因）。
+
+---
+
+## 快速上手（在线工作流）
+
+```bash
+cd harness-rsi
+uv sync --frozen --python 3.12
 
 # 1. 验收 Harbor 沙盒 Demo 任务（nop=0.0, oracle=1.0）
 uv run harbor run -p arena/fix-mini-kvstore -a nop
@@ -81,10 +116,6 @@ uv run openrsi evolve --generations 3
 uv run openrsi cb-eval --suite practice --seed-group default --budget-tokens 2048 --concurrency 2 --output reports/run.jsonl --resume --traces reports/run.traces.jsonl
 uv run openrsi cb-analyze reports/run.jsonl --traces reports/run.traces.jsonl --save-json reports/run.diagnostics.json
 uv run openrsi cb-evolve --suite practice --seed-group openrsi_dev --cases-per-family 6 --generations 2 --baseline-xray reports/run.summary.json --diagnostics reports/run.diagnostics.json
-
-# 4. 将进化后的增量证据账本作为实时长会话压缩中间件使用
-# from harness.middleware import SessionCompactionMiddleware
-uv run pytest tests/test_middleware.py -v
 ```
 
 ---

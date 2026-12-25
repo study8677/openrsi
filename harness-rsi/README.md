@@ -62,11 +62,46 @@ Self-modifying code can easily cheat if the evaluation loop is sloppy. Harness-R
 
 ---
 
-## Quickstart
+## Offline Middleware Smoke Check
+
+Before running any live workflow or configuring a model key, you can run the targeted middleware test offline. It uses `_MockLedgerProvider` (`tests/test_middleware.py`), so no API key, training, or live evaluation is required.
+
+One-time dependency setup (matching the frozen Python 3.12 setup in [`.github/workflows/reproducibility.yml`](../.github/workflows/reproducibility.yml)):
 
 ```bash
 cd harness-rsi
-uv sync
+uv sync --frozen --python 3.12
+```
+
+Run the targeted offline smoke check:
+
+```bash
+uv run --frozen --python 3.12 python -m pytest tests/test_middleware.py -k "not trace" -v
+```
+
+Note: `tests/test_middleware.py` also contains an optional trace test that is skipped when untracked `.traces.jsonl` files are absent, so running the file without `-k` reports 2 passed and 1 skipped.
+
+Before running in a cold offline environment (no internet access), pre-populate the `cl100k_base` tokenizer cache once while online so collection does not attempt to download it:
+
+```bash
+uv run --frozen --python 3.12 python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
+```
+
+To run the full Harness-RSI test suite offline (matching CI):
+
+```bash
+uv run --frozen --python 3.12 python -m pytest tests -q -rs
+```
+
+Unlike the targeted mock test above, any tests in the full suite that inspect optional untracked `.traces.jsonl` runs are skipped when those trace files are absent (`-rs` prints the skip reasons).
+
+---
+
+## Quickstart (Live Workflows)
+
+```bash
+cd harness-rsi
+uv sync --frozen --python 3.12
 
 # 1. Verify Harbor sandbox demo task (nop=0.0, oracle=1.0)
 uv run harbor run -p arena/fix-mini-kvstore -a nop
@@ -81,10 +116,6 @@ uv run openrsi evolve --generations 3
 uv run openrsi cb-eval --suite practice --seed-group default --budget-tokens 2048 --concurrency 2 --output reports/run.jsonl --resume --traces reports/run.traces.jsonl
 uv run openrsi cb-analyze reports/run.jsonl --traces reports/run.traces.jsonl --save-json reports/run.diagnostics.json
 uv run openrsi cb-evolve --suite practice --seed-group openrsi_dev --cases-per-family 6 --generations 2 --baseline-xray reports/run.summary.json --diagnostics reports/run.diagnostics.json
-
-# 4. Use the evolved Delta Evidence Ledger as live session middleware
-# from harness.middleware import SessionCompactionMiddleware
-uv run pytest tests/test_middleware.py -v
 ```
 
 ---
