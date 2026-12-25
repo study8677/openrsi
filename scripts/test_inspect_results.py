@@ -10,7 +10,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
-from inspect_results import compare_ablation_records, compare_summary_records
+from inspect_results import (
+    compare_ablation_records,
+    compare_summary_records,
+    index_rows_by_tag,
+)
 
 
 class InspectResultsComparisonTests(unittest.TestCase):
@@ -93,6 +97,27 @@ class InspectResultsComparisonTests(unittest.TestCase):
             compare_ablation_records(
                 "lbl-mm-a", self._ablation(total_probes=102), self._ablation(total_probes=100)
             )
+
+    def test_duplicate_treatment_tag_rejected_in_both_row_orders(self) -> None:
+        for scores in ((0.60, 0.40), (0.40, 0.60)):
+            rows = [self._ablation(tag="control", official_score=0.50)] + [
+                self._ablation(tag="treatment", official_score=score) for score in scores
+            ]
+            with self.subTest(scores=scores):
+                with self.assertRaisesRegex(ValueError, "Duplicate report tag 'treatment'"):
+                    index_rows_by_tag(rows)
+
+    def test_unique_tags_index_and_compare_unchanged(self) -> None:
+        by_tag = index_rows_by_tag(
+            [
+                self._ablation(tag="control", official_score=0.50),
+                self._ablation(tag="treatment", official_score=0.60),
+            ]
+        )
+        delta = compare_ablation_records(
+            "synthetic", by_tag["control"], by_tag["treatment"]
+        )
+        self.assertAlmostEqual(delta, 10.0)
 
 
 if __name__ == "__main__":

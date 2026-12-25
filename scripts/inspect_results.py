@@ -59,6 +59,25 @@ def compare_ablation_records(
     return 100.0 * (float(treatment["official_score"]) - float(control["official_score"]))
 
 
+def index_rows_by_tag(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Index archived rows by tag, rejecting duplicates.
+
+    A repeated tag would silently overwrite the earlier row, so the
+    reported comparison would depend on input row order instead of a
+    unique record identity.
+    """
+    by_tag: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        tag = row["tag"]
+        if tag in by_tag:
+            raise ValueError(
+                f"Duplicate report tag {tag!r}: "
+                "archived comparison rows must have unique tags"
+            )
+        by_tag[tag] = row
+    return by_tag
+
+
 def describe_pair(label: str, files: tuple[str, str]) -> None:
     baseline, candidate = [
         read_json(ROOT / "harness-rsi/reports" / f"cb_{f}.summary.json") for f in files
@@ -133,7 +152,7 @@ def verify_archived_integrity() -> None:
 
     # 3. Verify predefined starter ablation comparisons share suite/seed_group/total_probes
     ablation_rows = read_json(ROOT / "model-rsi/reports/flywheel_ablation_4way.json")
-    by_tag = {row["tag"]: row for row in ablation_rows}
+    by_tag = index_rows_by_tag(ablation_rows)
     for label, ctrl_tag, trt_tag in PREDEFINED_ABLATION_PAIRS:
         compare_ablation_records(label, by_tag[ctrl_tag], by_tag[trt_tag])
 
@@ -179,7 +198,7 @@ def main() -> None:
 
     print("Starter / 2B model")
     ablation_rows = read_json(ROOT / "model-rsi/reports/flywheel_ablation_4way.json")
-    by_tag = {row["tag"]: row for row in ablation_rows}
+    by_tag = index_rows_by_tag(ablation_rows)
     for row in ablation_rows:
         count = row.get("full_credit_probes")
         detail = f"full credit {count}/{row['total_probes']}" if count is not None else "full credit not recorded"
